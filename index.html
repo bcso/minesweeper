@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Minesweeper</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💣</text></svg>">
+<style>
+:root {
+  --bg0: #0b1020; --bg1: #101832; --tile: #232e5c; --tile-hi: #3d4d94;
+  --tile-lo: #141a3d; --open: #10162e; --open-line: #0a0f22;
+  --ink: #8fa3d9; --ink-hi: #cfe0ff; --accent: #4cc9f0; --danger: #ff5d5d;
+  --ok: #80ed99; --panel: #131a38;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; touch-action: manipulation; }
+html, body { height: 100%; }
+body {
+  background: radial-gradient(120% 90% at 50% 0%, var(--bg1) 0%, var(--bg0) 70%);
+  color: var(--ink-hi);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  height: 100vh; height: 100dvh;
+  overflow: hidden; overscroll-behavior: none;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#app {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  width: 100%; max-width: 560px; height: 100%;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}
+h1 { font-size: 17px; font-weight: 700; letter-spacing: 3px; color: var(--ink); text-transform: uppercase; }
+h1 b { color: var(--accent); }
+header {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;
+  width: 100%; max-width: 520px;
+  background: var(--panel); border: 1px solid #26325e; border-radius: 14px;
+  padding: 8px 14px;
+}
+.stat { display: flex; align-items: center; gap: 7px; font-size: 15px; color: var(--ink); }
+.stat b { font-family: ui-monospace, Menlo, monospace; font-size: 19px; color: var(--ink-hi); min-width: 42px; text-align: center; }
+.stat:last-child { justify-self: end; }
+#resetBtn {
+  width: 52px; height: 46px; font-size: 25px; line-height: 1;
+  background: #1a2348; border: 1px solid #3d4d94; border-radius: 12px; cursor: pointer;
+  transition: background .12s, transform .06s;
+}
+#resetBtn:active { background: #26325e; transform: scale(.94); }
+#boardWrap { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+#board { border-radius: 8px; display: block; }
+#controls { display: flex; gap: 10px; width: 100%; max-width: 520px; }
+#flagMode {
+  flex: 0 0 auto; min-height: 46px; padding: 0 16px; font-size: 14px; font-weight: 600;
+  background: #1a2348; color: var(--ink-hi); border: 1px solid #3d4d94; border-radius: 12px; cursor: pointer;
+}
+#flagMode.on { background: #3a1420; border-color: var(--danger); color: #ff9d9d; }
+#sizes { flex: 1; display: flex; gap: 6px; }
+#sizes button {
+  flex: 1; min-height: 46px; font-size: 12.5px; font-weight: 600;
+  background: #1a2348; color: var(--ink); border: 1px solid #3d4d94; border-radius: 12px; cursor: pointer;
+}
+#sizes button small { display: block; font-weight: 400; font-size: 10.5px; opacity: .75; margin-top: 2px; }
+#sizes button.sel { background: #17324d; border-color: var(--accent); color: var(--ink-hi); }
+#hint { font-size: 11.5px; color: #5f6f9e; text-align: center; line-height: 1.5; }
+#hint b { color: var(--ink); font-weight: 600; }
+#best { font-size: 11.5px; color: #5f6f9e; }
+#best b { color: var(--ok); font-weight: 600; }
+#overlay {
+  position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+  background: rgba(8, 11, 25, .82); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+#overlay.hidden { display: none; }
+#overlayCard {
+  background: var(--panel); border: 1px solid #2c3a6e; border-radius: 18px;
+  padding: 26px 34px; text-align: center; max-width: 86%;
+}
+#overlayCard .big { font-size: 44px; margin-bottom: 8px; }
+#overlayCard h2 { font-size: 22px; margin-bottom: 6px; }
+#overlayCard p { font-size: 13.5px; color: var(--ink); margin-bottom: 16px; }
+#againBtn {
+  min-height: 50px; padding: 0 28px; font-size: 15px; font-weight: 700;
+  background: var(--accent); color: #06121f; border: none; border-radius: 13px; cursor: pointer;
+}
+#againBtn:active { transform: scale(.96); }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>⛏ Mine<b>sweeper</b></h1>
+  <header>
+    <div class="stat">💣 <b id="mineCount">10</b></div>
+    <button id="resetBtn" aria-label="New game">🙂</button>
+    <div class="stat">⏱ <b id="timeCount">0</b></div>
+  </header>
+  <div id="boardWrap"><canvas id="board"></canvas></div>
+  <div id="controls">
+    <button id="flagMode">🚩 Flag off</button>
+    <div id="sizes"></div>
+  </div>
+  <div id="hint">Tap to open · <b>hold</b> to flag · tap a number to clear its neighbors</div>
+  <div id="best"></div>
+</div>
+<div id="overlay" class="hidden">
+  <div id="overlayCard">
+    <div class="big" id="ovIcon">🎉</div>
+    <h2 id="ovTitle">Cleared!</h2>
+    <p id="ovText"></p>
+    <button id="againBtn">Play again</button>
+  </div>
+</div>
+<script>
+"use strict";
+const SIZES = {
+  easy:   { cols: 9,  rows: 9,  mines: 10, label: "Easy",   sub: "9×9 · 10" },
+  medium: { cols: 12, rows: 12, mines: 24, label: "Medium", sub: "12×12 · 24" },
+  hard:   { cols: 14, rows: 14, mines: 32, label: "Hard",   sub: "14×14 · 32" },
+};
+let sizeName = localStorage.getItem("ms_size") || "easy";
+if (!SIZES[sizeName]) sizeName = "easy";
+let cfg = SIZES[sizeName];
+
+let state = "idle";            // idle | playing | won | lost
+let cells = [];                // flat array: {mine, opened, flag, adj, exploded}
+let flagMode = false;
+let seconds = 0, timerId = null;
+let lastTouchAction = -1e9;
+
+const N = [];                  // neighbor offsets, filled in newGame
+function newGame() {
+  const { rows, cols } = cfg;
+  cells = Array.from({ length: rows * cols }, () =>
+    ({ mine: false, opened: false, flag: false, adj: 0, exploded: false }));
+  state = "idle"; seconds = 0;
+  stopTimer();
+  hideOverlay();
+  updateHud();
+  N.length = 0;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (!dx && !dy) continue;
+    N.push({ dx, dy });
+  }
+  draw();
+}
+function neighbors(i) {
+  const { rows, cols } = cfg;
+  const r = Math.floor(i / cols), c = i % cols, out = [];
+  for (const { dx, dy } of N) {
+    const nr = r + dy, nc = c + dx;
+    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) out.push(nr * cols + nc);
+  }
+  return out;
+}
+function placeMines(safeIdx) {
+  const { rows, cols, mines } = cfg;
+  const banned = new Set([safeIdx, ...neighbors(safeIdx)]);
+  const pool = [];
+  for (let i = 0; i < rows * cols; i++) if (!banned.has(i)) pool.push(i);
+  for (let i = pool.length - 1; i > 0; i--) {           // first tap always safe
+    const j = Math.random() * (i + 1) | 0;
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  pool.slice(0, mines).forEach(i => cells[i].mine = true);
+  for (let i = 0; i < cells.length; i++)
+    cells[i].adj = neighbors(i).filter(n => cells[n].mine).length;
+}
+function floodOpen(start) {
+  const stack = [start];
+  while (stack.length) {
+    const i = stack.pop(), c = cells[i];
+    if (c.opened || c.flag) continue;
+    c.opened = true;
+    if (!c.mine && c.adj === 0)
+      for (const n of neighbors(i))
+        if (!cells[n].opened && !cells[n].flag) stack.push(n);
+  }
+}
+function chord(i) {
+  const c = cells[i];
+  if (!c.opened || c.adj === 0) return;
+  const nb = neighbors(i);
+  if (nb.filter(n => cells[n].flag).length !== c.adj) return;
+  for (const n of nb) {
+    const d = cells[n];
+    if (d.flag || d.opened) continue;
+    if (d.mine) { lose(n); return; }
+    floodOpen(n);
+  }
+  checkWin();
+}
+function openOrChord(i) {
+  if (state === "won" || state === "lost") return;
+  const c = cells[i];
+  if (c.flag) return;
+  if (c.opened) { chord(i); return; }
+  if (state === "idle") {
+    placeMines(i);
+    state = "playing";
+    startTimer();
+  }
+  if (c.mine) { lose(i); return; }
+  floodOpen(i);
+  checkWin();
+  updateHud();
+}
+function flag(i) {
+  if (state === "won" || state === "lost") return;
+  const c = cells[i];
+  if (c.opened) return;
+  c.flag = !c.flag;
+  if (navigator.vibrate) navigator.vibrate(20);
+  updateHud();
+  draw();
+}
+function flags() { return cells.reduce((s, c) => s + (c.flag ? 1 : 0), 0); }
+function lose(badIdx) {
+  state = "lost";
+  stopTimer();
+  cells.forEach((c, i) => {
+    if (c.mine) c.reveal = true;
+    else if (c.flag && !c.mine) c.wrong = true;
+  });
+  cells[badIdx].exploded = true;
+  updateHud();
+  draw();
+  showOverlay(false);
+}
+function bestKey() { return "ms_best_" + sizeName; }
+function win() {
+  state = "won";
+  stopTimer();
+  let newBest = false;
+  const prev = parseInt(localStorage.getItem(bestKey()) || "0", 10);
+  if (!prev || seconds < prev) { localStorage.setItem(bestKey(), String(seconds)); newBest = true; }
+  cells.forEach(c => { if (c.mine) c.flag = true; });
+  updateHud();
+  draw();
+  showOverlay(true, newBest);
+}
+function checkWin() {
+  if (state !== "playing") return;
+  if (cells.every(c => c.mine || c.opened)) win();
+}
+function startTimer() {
+  if (timerId) return;
+  timerId = setInterval(() => {
+    if (state === "playing" && !document.hidden) {
+      if (seconds < 999) { seconds++; updateTime(); }
+    }
+  }, 1000);
+}
+function stopTimer() { if (timerId) { clearInterval(timerId); timerId = null; } }
+const canvas = document.getElementById("board");
+const ctx = canvas.getContext("2d");
+const boardWrap = document.getElementById("boardWrap");
+const mineCountEl = document.getElementById("mineCount");
+const timeCountEl = document.getElementById("timeCount");
+const resetBtn = document.getElementById("resetBtn");
+const flagModeBtn = document.getElementById("flagMode");
+const sizesEl = document.getElementById("sizes");
+const hintEl = document.getElementById("hint");
+const bestEl = document.getElementById("best");
+const overlay = document.getElementById("overlay");
+const ovIcon = document.getElementById("ovIcon");
+const ovTitle = document.getElementById("ovTitle");
+const ovText = document.getElementById("ovText");
+const againBtn = document.getElementById("againBtn");
+
+let boardPx = 300, cs = 28, pad = 6;
+const NUM_COLORS = ["", "#4cc9f0", "#80ed99", "#ff5d5d", "#b388ff",
+                    "#ff9e64", "#40e0d0", "#e8ecff", "#9aa0b8"];
+
+function resize() {
+  const r = boardWrap.getBoundingClientRect();
+  let s = Math.max(180, Math.min(r.width, r.height) * 0.98);
+  s = Math.min(s, 560);
+  boardPx = Math.floor(s);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.style.width = canvas.style.height = boardPx + "px";
+  canvas.width = canvas.height = Math.round(boardPx * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cs = (boardPx - pad * 2) / cfg.cols;
+  draw();
+}
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function drawFlag(px, py) {
+  const c = cs, cx = px + c * 0.5, base = py + c * 0.78;
+  ctx.strokeStyle = "#cfd6ee"; ctx.lineWidth = Math.max(1.5, c * 0.07);
+  ctx.beginPath(); ctx.moveTo(cx - c * 0.12, base); ctx.lineTo(cx - c * 0.12, py + c * 0.2); ctx.stroke();
+  ctx.fillStyle = "#ff5d5d";
+  ctx.beginPath();
+  ctx.moveTo(cx - c * 0.12, py + c * 0.2);
+  ctx.lineTo(cx + c * 0.3, py + c * 0.36);
+  ctx.lineTo(cx - c * 0.12, py + c * 0.52);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#cfd6ee";
+  ctx.fillRect(cx - c * 0.28, base, c * 0.34, Math.max(1.5, c * 0.07));
+}
+function drawMine(px, py, exploded) {
+  const c = cs, cx = px + c * 0.5, cy = py + c * 0.5, rad = c * 0.26;
+  if (exploded) { ctx.fillStyle = "#8a1e2e"; rr(px + 0.5, py + 0.5, c - 1, c - 1, 2); ctx.fill(); }
+  ctx.strokeStyle = "#0d1226"; ctx.lineWidth = Math.max(1.5, c * 0.06);
+  for (let a = 0; a < 8; a++) {
+    const ang = a * Math.PI / 4;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * rad * 0.5, cy + Math.sin(ang) * rad * 0.5);
+    ctx.lineTo(cx + Math.cos(ang) * rad * 1.4, cy + Math.sin(ang) * rad * 1.4);
+    ctx.stroke();
+  }
+  ctx.fillStyle = exploded ? "#1a0b12" : "#0d1226";
+  ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#8fa3d9";
+  ctx.beginPath(); ctx.arc(cx - rad * 0.35, cy - rad * 0.35, rad * 0.22, 0, Math.PI * 2); ctx.fill();
+}
+function draw() {
+  ctx.clearRect(0, 0, boardPx, boardPx);
+  const { rows, cols } = cfg;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const i = r * cols + c, cell = cells[i];
+    const px = pad + c * cs, py = pad + r * cs;
+    if (!cell.opened) {
+      ctx.fillStyle = cell.exploded ? "#8a1e2e" :
+                      (state === "lost" && cell.reveal ? "#33202e" : "var");
+      ctx.fillStyle = cell.exploded ? "#8a1e2e" :
+                      (state === "lost" && cell.reveal ? "#33202e" : "#232e5c");
+      rr(px + 0.5, py + 0.5, cs - 1, cs - 1, Math.min(3, cs * 0.12));
+      ctx.fill();
+      // raised bevel
+      ctx.strokeStyle = "#3d4d94"; ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px + 1, py + cs - 1.5); ctx.lineTo(px + 1, py + 1); ctx.lineTo(px + cs - 1.5, py + 1);
+      ctx.stroke();
+      ctx.strokeStyle = "#141a3d";
+      ctx.beginPath();
+      ctx.moveTo(px + cs - 1.5, py + 1); ctx.lineTo(px + cs - 1.5, py + cs - 1.5); ctx.lineTo(px + 1, py + cs - 1.5);
+      ctx.stroke();
+      if (cell.flag) {
+        drawFlag(px, py);
+        if (cell.wrong) {
+          ctx.strokeStyle = "#ff5d5d"; ctx.lineWidth = Math.max(2, cs * 0.12);
+          ctx.beginPath();
+          ctx.moveTo(px + cs * 0.25, py + cs * 0.25); ctx.lineTo(px + cs * 0.75, py + cs * 0.75);
+          ctx.moveTo(px + cs * 0.75, py + cs * 0.25); ctx.lineTo(px + cs * 0.25, py + cs * 0.75);
+          ctx.stroke();
+        }
+      } else if (state === "lost" && cell.reveal) {
+        drawMine(px, py, false);
+      }
+    } else {
+      ctx.fillStyle = state === "won" ? "#12241f" : "#10162e";
+      rr(px + 0.5, py + 0.5, cs - 1, cs - 1, Math.min(3, cs * 0.12));
+      ctx.fill();
+      ctx.strokeStyle = "#0a0f22"; ctx.lineWidth = 1; ctx.stroke();
+      if (cell.exploded) drawMine(px, py, true);
+      else if (cell.adj > 0) {
+        ctx.fillStyle = NUM_COLORS[cell.adj];
+        ctx.font = "700 " + (cs * 0.52).toFixed(1) + "px ui-monospace, Menlo, monospace";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(cell.adj, px + cs / 2, py + cs / 2 + cs * 0.03);
+      }
+    }
+  }
+}
+function updateHud() {
+  mineCountEl.textContent = String(Math.max(0, cfg.mines - flags())).padStart(2, "0");
+  resetBtn.textContent = state === "won" ? "😎" : state === "lost" ? "💀" : "🙂";
+  updateTime();
+  const raw = localStorage.getItem(bestKey());
+  const best = parseInt(raw || "0", 10);
+  bestEl.textContent = raw != null ? "Best " + cfg.label.toLowerCase() + " · " + best + "s" : "";
+}
+function updateTime() {
+  timeCountEl.textContent = String(Math.min(999, seconds)).padStart(2, "0");
+}
+function hideOverlay() { overlay.classList.add("hidden"); }
+function showOverlay(won, newBest) {
+  ovIcon.textContent = won ? "🎉" : "💀";
+  ovTitle.textContent = won ? "Cleared!" : "Boom!";
+  const opened = cells.filter(c => c.opened && !c.mine).length;
+  ovText.innerHTML = won
+    ? "Solved in <b>" + seconds + "s</b>" + (newBest ? " — new best! 🏆" : "")
+    : opened + " of " + (cells.length - cfg.mines) + " cells opened";
+  setTimeout(() => overlay.classList.remove("hidden"), won ? 350 : 550);
+}
+// ---- input ----------------------------------------------------------
+let touch = null;
+function cellAt(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const x = clientX - rect.left - pad, y = clientY - rect.top - pad;
+  if (x < 0 || y < 0) return null;
+  const c = Math.floor(x / cs), r = Math.floor(y / cs);
+  if (c < 0 || c >= cfg.cols || r < 0 || r >= cfg.rows) return null;
+  return r * cfg.cols + c;
+}
+canvas.addEventListener("touchstart", (e) => {
+  e.preventDefault();
+  if (e.touches.length !== 1 || touch) return;
+  const t = e.changedTouches[0];
+  const cell = cellAt(t.clientX, t.clientY);
+  touch = { id: t.identifier, x0: t.clientX, y0: t.clientY, t0: performance.now(),
+            moved: false, longFired: false, cell, longTimer: null };
+  if (cell != null) {
+    touch.longTimer = setTimeout(() => {          // hold = flag
+      if (!touch || touch.moved || touch.longFired) return;
+      touch.longFired = true;
+      lastTouchAction = performance.now();
+      flag(touch.cell);
+    }, 450);
+  }
+}, { passive: false });
+canvas.addEventListener("touchmove", (e) => {
+  e.preventDefault();
+  if (!touch) return;
+  for (const t of e.changedTouches) {
+    if (t.identifier !== touch.id) continue;
+    if (Math.hypot(t.clientX - touch.x0, t.clientY - touch.y0) > 12) {
+      touch.moved = true;
+      if (touch.longTimer) { clearTimeout(touch.longTimer); touch.longTimer = null; }
+    }
+  }
+}, { passive: false });
+function endTouch(e) {
+  if (!touch) return;
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier !== touch.id) continue;
+    const dt = performance.now() - touch.t0;
+    if (!touch.moved && !touch.longFired && dt < 400 && touch.cell != null) {
+      lastTouchAction = performance.now();
+      if (flagMode) flag(touch.cell);
+      else openOrChord(touch.cell);
+    }
+  }
+  if (touch.longTimer) clearTimeout(touch.longTimer);
+  touch = null;
+}
+canvas.addEventListener("touchend", endTouch, { passive: false });
+canvas.addEventListener("touchcancel", (e) => {
+  e.preventDefault();
+  if (touch && touch.longTimer) clearTimeout(touch.longTimer);
+  touch = null;
+}, { passive: false });
+canvas.addEventListener("click", (e) => {          // desktop mouse
+  if (performance.now() - lastTouchAction < 500) return;
+  const cell = cellAt(e.clientX, e.clientY);
+  if (cell == null) return;
+  if (flagMode) flag(cell); else openOrChord(cell);
+});
+canvas.addEventListener("contextmenu", (e) => {    // desktop right-click = flag
+  e.preventDefault();
+  if (performance.now() - lastTouchAction < 500) return;
+  const cell = cellAt(e.clientX, e.clientY);
+  if (cell != null) flag(cell);
+});
+document.addEventListener("contextmenu", (e) => {  // no long-press callouts anywhere
+  if (e.target === document.body || e.target === document.documentElement) e.preventDefault();
+});
+
+// Buttons: per-control debounce so one tap = one action, no cross-blocks.
+function guarded(fn) {
+  let last = 0;
+  return function (e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const now = performance.now();
+    if (now - last < 300) return;
+    last = now;
+    fn(e);
+  };
+}
+[resetBtn, flagModeBtn, againBtn, overlay].forEach(el =>
+  el.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false }));
+resetBtn.addEventListener("click", guarded(() => { cfg = SIZES[sizeName]; newGame(); resize(); }));
+flagModeBtn.addEventListener("click", guarded(() => {
+  flagMode = !flagMode;
+  flagModeBtn.classList.toggle("on", flagMode);
+  flagModeBtn.textContent = flagMode ? "🚩 Flag on" : "🚩 Flag off";
+}));
+againBtn.addEventListener("click", guarded(() => newGame()));
+overlay.addEventListener("click", guarded(() => newGame()));
+
+for (const name of Object.keys(SIZES)) {
+  const b = document.createElement("button");
+  b.dataset.size = name;
+  b.innerHTML = SIZES[name].label + "<small>" + SIZES[name].sub + "</small>";
+  b.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
+  b.addEventListener("click", guarded(() => {
+    sizeName = name; cfg = SIZES[name];
+    localStorage.setItem("ms_size", name);
+    document.querySelectorAll("#sizes button").forEach(x =>
+      x.classList.toggle("sel", x.dataset.size === name));
+    newGame(); resize();
+  }));
+  sizesEl.appendChild(b);
+}
+document.querySelectorAll("#sizes button").forEach(b =>
+  b.classList.toggle("sel", b.dataset.size === sizeName));
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "r" || e.key === "R") { cfg = SIZES[sizeName]; newGame(); resize(); }
+});
+document.addEventListener("visibilitychange", () => {   // timer pauses in background
+  if (document.hidden && state === "playing") stopTimer();
+  else if (!document.hidden && state === "playing") startTimer();
+});
+window.addEventListener("resize", resize);
+
+// ---- init + debug hook ---------------------------------------------
+for (const b of sizesEl.children) b.classList.toggle("sel", b.dataset.size === sizeName);
+newGame();
+resize();
+window.__ms = {
+  get state() { return state; },
+  get flagMode() { return flagMode; },
+  get seconds() { return seconds; },
+  get cfg() { return { ...cfg }; },
+  get cells() { return cells.map(c => ({ m: +c.mine, o: +c.opened, f: +c.flag, a: c.adj,
+                                        e: +c.exploded, w: +c.wrong, r: +c.reveal })); },
+  get boardPx() { return boardPx; },
+  newGame, open: openOrChord, flag, resize,
+  setFlagMode(v) { flagMode = !!v; flagModeBtn.classList.toggle("on", flagMode);
+                   flagModeBtn.textContent = flagMode ? "🚩 Flag on" : "🚩 Flag off"; },
+};
+</script>
+</body>
+</html>
