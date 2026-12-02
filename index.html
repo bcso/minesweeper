@@ -382,7 +382,12 @@ function updateHud() {
 function updateTime() {
   timeCountEl.textContent = String(Math.min(999, seconds)).padStart(2, "0");
 }
-function hideOverlay() { overlay.classList.add("hidden"); }
+let overlayTimer = null;
+function hideOverlay() {
+  clearTimeout(overlayTimer);      // a pending "show" must not pop up over a new game
+  overlayTimer = null;
+  overlay.classList.add("hidden");
+}
 function showOverlay(won, newBest) {
   ovIcon.textContent = won ? "🎉" : "💀";
   ovTitle.textContent = won ? "Cleared!" : "Boom!";
@@ -390,7 +395,7 @@ function showOverlay(won, newBest) {
   ovText.innerHTML = won
     ? "Solved in <b>" + seconds + "s</b>" + (newBest ? " — new best! 🏆" : "")
     : opened + " of " + (cells.length - cfg.mines) + " cells opened";
-  setTimeout(() => overlay.classList.remove("hidden"), won ? 350 : 550);
+  overlayTimer = setTimeout(() => overlay.classList.remove("hidden"), won ? 350 : 550);
 }
 // ---- input ----------------------------------------------------------
 let touch = null;
@@ -468,7 +473,7 @@ document.addEventListener("contextmenu", (e) => {  // no long-press callouts any
 
 // Buttons: per-control debounce so one tap = one action, no cross-blocks.
 function guarded(fn) {
-  let last = 0;
+  let last = -Infinity;
   return function (e) {
     if (e && e.preventDefault) e.preventDefault();
     const now = performance.now();
@@ -477,8 +482,9 @@ function guarded(fn) {
     fn(e);
   };
 }
-[resetBtn, flagModeBtn, againBtn, overlay].forEach(el =>
-  el.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false }));
+// No touchstart preventDefault on buttons: it cancels the synthesized click on
+// touch devices, so the buttons would never fire. `touch-action: manipulation`
+// already removes the tap delay.
 resetBtn.addEventListener("click", guarded(() => { cfg = SIZES[sizeName]; newGame(); resize(); }));
 flagModeBtn.addEventListener("click", guarded(() => {
   flagMode = !flagMode;
@@ -492,7 +498,6 @@ for (const name of Object.keys(SIZES)) {
   const b = document.createElement("button");
   b.dataset.size = name;
   b.innerHTML = SIZES[name].label + "<small>" + SIZES[name].sub + "</small>";
-  b.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
   b.addEventListener("click", guarded(() => {
     sizeName = name; cfg = SIZES[name];
     localStorage.setItem("ms_size", name);
