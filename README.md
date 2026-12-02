@@ -32,3 +32,9 @@ Open `index.html` in any browser, or:
 ```sh
 python3 -m http.server 8080
 ```
+
+## Test
+
+```sh
+npm test   # Node 20+, no dependencies
+```
